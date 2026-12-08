@@ -60,7 +60,7 @@ jobs:
           RID: ${{ matrix.rid }}
         run: |
           dotnet publish src/Ess -c Release -r "$RID" -o out -warnaserror
-          lipo -verify_arch "$(uname -m)" out/ess
+          lipo out/ess -verify_arch "$(uname -m)"
       - name: Test
         run: dotnet test tests/Ess.Tests -c Release -warnaserror
       - name: Verify new, watch, local git and offline install
