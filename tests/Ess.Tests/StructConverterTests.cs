@@ -57,6 +57,26 @@ public class StructConverterTests
         Assert.StartsWith(StructConverter.ConvertedNote + "\r\n", conversion.Text);
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void RemovesOnlyTheConstructorItsLeadingCommentAndOneFollowingBlank(string lineEnding)
+    {
+        const string start = "public partial class Machine\n{\n    public Vars vars = new Vars();\n\n";
+        const string removed = "    // Construct the machine.\n    public Machine() \t\n    {\n    }\n \t\n";
+        const string end = "\n    public int N;\n}\n";
+        var input = (start + removed + end).Replace("\n", lineEnding, StringComparison.Ordinal);
+        var expected = StructConverter.ConvertedNote + lineEnding +
+            (start.Replace("partial class", "partial struct", StringComparison.Ordinal)
+                .Replace("vars = new Vars()", "vars", StringComparison.Ordinal) + end)
+            .Replace("\n", lineEnding, StringComparison.Ordinal);
+
+        var conversion = converter.Convert(input);
+
+        Assert.True(conversion.Succeeded, conversion.Problem);
+        Assert.Equal(expected, conversion.Text);
+    }
+
     [Fact]
     public void AFileScopedNamespaceIsRefusedBecauseUnityCannotCompileIt()
     {
