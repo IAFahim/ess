@@ -41,7 +41,7 @@ internal sealed class StarterDiagram
 
     public string Render(string machineName, bool inPackage = false)
     {
-        return Template
+        return Template.ReplaceLineEndings("\n")
             .Replace("{name}", machineName, StringComparison.Ordinal)
             .Replace("{structNote}", inPackage ? PackageNote : PlainStructNote, StringComparison.Ordinal)
             .Replace("{baseList}\n", inPackage ? "" : "# " + BaseList + "\n", StringComparison.Ordinal) + "\n";

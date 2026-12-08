@@ -27,7 +27,7 @@ public sealed class WebPagePublisherTests : IDisposable
         Git(projectFolder, "config", "user.email", "test@example.invalid");
     }
 
-    public void Dispose() => Directory.Delete(workFolder, recursive: true);
+    public void Dispose() => FixtureDirectory.Delete(workFolder);
 
     private string Git(string folder, params string[] arguments)
     {
@@ -58,7 +58,7 @@ public sealed class WebPagePublisherTests : IDisposable
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-    private string PublishedText(string path) => Git(originPath, "show", $"{WebPagePublisher.BranchName}:{path}").TrimEnd('\n');
+    private string PublishedText(string path) => Git(originPath, "show", $"{WebPagePublisher.BranchName}:{path}").TrimEnd('\r', '\n');
 
     private string CommitCount() => Git(originPath, "rev-list", "--count", WebPagePublisher.BranchName).Trim();
 

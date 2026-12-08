@@ -12,6 +12,7 @@ public class StarterDiagramTests
         Assert.StartsWith("@startuml DoorSm", text);
         Assert.Contains("transpilerId = \"CSharp\"", text);
         Assert.DoesNotContain("{name}", text);
+        Assert.DoesNotContain('\r', text);
         Assert.EndsWith("@enduml\n", text);
     }
 
