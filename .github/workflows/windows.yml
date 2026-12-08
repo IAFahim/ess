@@ -1,0 +1,58 @@
+name: Windows verification
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/windows.yml
+      - install.ps1
+      - scripts/smoke-windows.ps1
+      - src/**
+      - tests/**
+      - unity/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Isolate .NET directories
+        shell: pwsh
+        run: |
+          @(
+            "DOTNET_INSTALL_DIR=$(Join-Path $env:RUNNER_TEMP 'ess-dotnet')"
+            "DOTNET_CLI_HOME=$(Join-Path $env:RUNNER_TEMP 'ess-dotnet-home')"
+            "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'ess-nuget')"
+          ) | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          dotnet-quality: ga
+      - name: Verify the native Windows runner and .NET 10 runtime
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'The win-x64 smoke needs an x64 Windows runner.' }
+          $sdk = dotnet --version
+          if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^10\.0\.\d+$') { throw 'Expected the stable .NET 10 SDK.' }
+          Write-Host "SDK: $sdk"
+          $runtimes = dotnet --list-runtimes
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list .NET runtimes.' }
+          if (-not ($runtimes | Where-Object {
+            $_ -match '^Microsoft\.NETCore\.App (10\.0\.\d+) ' -and [version]$Matches[1] -ge [version]'10.0.14'
+          })) { throw 'Need Microsoft.NETCore.App 10.0.14 or newer in .NET 10.' }
+      - name: Publish win-x64 with no warnings
+        run: dotnet publish src/Ess -c Release -r win-x64 -o out -warnaserror
+      - name: Test
+        run: dotnet test tests/Ess.Tests -c Release
+      - name: Verify new, watch, local git and offline install
+        shell: pwsh
+        run: ./scripts/smoke-windows.ps1 -Ess ./out/ess.exe

@@ -1,3 +1,5 @@
+param([switch]$SkipPath)
+
 $ErrorActionPreference = "Stop"
 
 $repo = "IAFahim/ess"
@@ -11,23 +13,32 @@ New-Item -ItemType Directory -Path $workDir | Out-Null
 
 try {
     $archive = Join-Path $workDir $asset
-    try {
-        Invoke-WebRequest -Uri "$baseUrl/$asset" -OutFile $archive
-    } catch {
-        if (Get-Command gh -ErrorAction SilentlyContinue) {
-            gh release download --repo $repo --pattern $asset --dir $workDir
-        } else {
-            throw "Could not download $asset. If the repo is private, install gh and run: gh auth login"
+    $assetUri = [Uri]"$($baseUrl.TrimEnd('/'))/$asset"
+    if ($assetUri.IsFile) {
+        Copy-Item -LiteralPath $assetUri.LocalPath -Destination $archive
+    } else {
+        try {
+            Invoke-WebRequest -Uri $assetUri -OutFile $archive
+        } catch {
+            if (Get-Command gh -ErrorAction SilentlyContinue) {
+                gh release download --repo $repo --pattern $asset --dir $workDir
+            } else {
+                throw "Could not download $asset. If the repo is private, install gh and run: gh auth login"
+            }
         }
     }
 
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
     Expand-Archive -Path $archive -DestinationPath $installDir -Force
 
-    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    if (($userPath -split ";") -notcontains $installDir) {
-        [Environment]::SetEnvironmentVariable("Path", "$userPath;$installDir", "User")
-        Write-Host "Added $installDir to your PATH. Open a new terminal to use ess."
+    if ($SkipPath) {
+        Write-Host "PATH unchanged (-SkipPath)."
+    } else {
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        if (($userPath -split ";") -notcontains $installDir) {
+            [Environment]::SetEnvironmentVariable("Path", "$userPath;$installDir", "User")
+            Write-Host "Added $installDir to your PATH. Open a new terminal to use ess."
+        }
     }
 
     Write-Host "Installed ess to $installDir"
