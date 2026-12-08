@@ -1,0 +1,67 @@
+name: macOS verification
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/macos.yml
+      - install.sh
+      - scripts/smoke-macos.sh
+      - scripts/smoke.sh
+      - src/**
+      - tests/**
+      - unity/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, rid: osx-arm64, arch: ARM64, machine: arm64 }
+          - { runner: macos-15-intel, rid: osx-x64, arch: X64, machine: x86_64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Isolate .NET directories
+        run: |
+          printf '%s\n' "DOTNET_INSTALL_DIR=$RUNNER_TEMP/ess-dotnet" "DOTNET_CLI_HOME=$RUNNER_TEMP/ess-dotnet-home" "NUGET_PACKAGES=$RUNNER_TEMP/ess-nuget" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          dotnet-quality: ga
+      - name: Verify native macOS runner and .NET 10 runtime
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+          EXPECTED_MACHINE: ${{ matrix.machine }}
+        run: |
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = "$EXPECTED_ARCH"
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+          sdk=$(dotnet --version)
+          printf 'SDK: %s\n' "$sdk"
+          printf '%s\n' "$sdk" | grep -Eq '^10\.0\.[0-9]+$'
+          dotnet --list-runtimes | tee "$RUNNER_TEMP/ess-runtimes"
+          awk '$1 == "Microsoft.NETCore.App" && $2 ~ /^10\.0\.[0-9]+$/ { split($2, version, "."); if (version[3] >= 14) found=1 } END { exit !found }' "$RUNNER_TEMP/ess-runtimes"
+      - name: Publish native ESS with no warnings
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          dotnet publish src/Ess -c Release -r "$RID" -o out -warnaserror
+          lipo out/ess -verify_arch "$(uname -m)"
+      - name: Test
+        run: dotnet test tests/Ess.Tests -c Release -warnaserror
+      - name: Verify new, watch, local git and offline install
+        run: sh scripts/smoke-macos.sh out/ess
