@@ -48,8 +48,9 @@ function Remote-Head([string]$Ref = 'refs/heads/main') {
 }
 
 function Watch-Output {
-    if (Test-Path -LiteralPath $stdout) { [IO.File]::ReadAllText($stdout) }
-    else { '' }
+    if (-not (Test-Path -LiteralPath $stdout)) { return '' }
+    $reader = [IO.StreamReader]::new([IO.File]::Open($stdout, 'Open', 'Read', 'ReadWrite'))
+    try { $reader.ReadToEnd() } finally { $reader.Dispose() }
 }
 
 function Install-FromLocalArchive {
