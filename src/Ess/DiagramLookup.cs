@@ -10,7 +10,7 @@ internal sealed class DiagramLookup(DiagramFiles diagrams, EditDistance editDist
     public DiagramMatch Find(string wanted, string folder)
     {
         var path = Path.GetFullPath(wanted, folder);
-        if (File.Exists(path) || Directory.Exists(path))
+        if (Directory.Exists(path) || (!diagrams.IsDiagram(path) && File.Exists(path)))
         {
             return new DiagramMatch(path, null);
         }
@@ -21,10 +21,12 @@ internal sealed class DiagramLookup(DiagramFiles diagrams, EditDistance editDist
             return new DiagramMatch(null, null);
         }
 
-        var name = Path.GetFileName(path).ToLowerInvariant();
+        var fileName = Path.GetFileName(path);
+        var name = fileName.ToLowerInvariant();
         var candidates = diagrams.In(searchFolder);
 
-        var meant = OnlyOne(candidates.Where(candidate => NamesOf(candidate).Contains(name)))
+        var meant = candidates.FirstOrDefault(candidate => Path.GetFileName(candidate) == fileName)
+            ?? OnlyOne(candidates.Where(candidate => NamesOf(candidate).Contains(name)))
             ?? (name.Length >= ShortestStartWeOpen ? OnlyOne(candidates.Where(candidate => StemOf(candidate).StartsWith(name, StringComparison.Ordinal))) : null);
         if (meant is not null)
         {

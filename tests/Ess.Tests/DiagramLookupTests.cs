@@ -26,11 +26,21 @@ public sealed class DiagramLookupTests : IDisposable
     [InlineData("Door", "Door.puml")]
     [InlineData("counter", "CounterSm.plantuml")]
     [InlineData("Lamp", "LampSm.plantuml")]
+    [InlineData("notes.txt", "notes.txt")]
     public void ANameThatClearlyMeansOneDiagramOpensIt(string wanted, string expected)
     {
         var match = lookup.Find(wanted, folder);
 
         Assert.Equal(Path.Combine(folder, expected), match.Path);
+    }
+
+    [Fact]
+    public void AFullFileNameWinsWhenTheStemAloneIsAmbiguous()
+    {
+        File.WriteAllText(Path.Combine(folder, "Hero.puml"), "@startuml\n@enduml\n");
+
+        Assert.Equal(Path.Combine(folder, "Hero.plantuml"), lookup.Find("hero.plantuml", folder).Path);
+        Assert.Null(lookup.Find("hero", folder).Path);
     }
 
     [Fact]

@@ -128,6 +128,9 @@ curl -fsSL https://raw.githubusercontent.com/IAFahim/ess/main/install.sh | sh
 irm https://raw.githubusercontent.com/IAFahim/ess/main/install.ps1 | iex
 ```
 
+For a local Windows release archive, set `ESS_BASE_URL` to a directory URI such as `file:///C:/temp/dist`.
+Run `install.ps1 -SkipPath` to extract without changing your user PATH. Set `ESS_INSTALL_DIR` if you want a different destination.
+
 These download a release. They work only after a release exists (`git tag v0.1.0 && git push origin v0.1.0` builds all six binaries). Until then, build it yourself with an SDK that bundles .NET runtime 10.0.14 or newer (older ones stop with NU1903): `dotnet publish src/Ess -c Release -r linux-x64 -o out`.
 
 `ess g` needs `git`. To put a folder on GitHub it also needs [`gh`](https://cli.github.com), logged in once with `gh auth login`.
