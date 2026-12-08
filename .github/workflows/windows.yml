@@ -55,4 +55,4 @@ jobs:
         run: dotnet test tests/Ess.Tests -c Release
       - name: Verify new, watch, local git and offline install
         shell: pwsh
-        run: ./scripts/smoke-windows.ps1 -Ess ./out/ess.exe
+        run: ./scripts/smoke-windows.ps1 -Ess ./out/ess.exe -VerifyUserPath
