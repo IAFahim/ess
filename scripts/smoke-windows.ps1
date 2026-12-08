@@ -1,4 +1,8 @@
-param([Parameter(Mandatory = $true)][string]$Ess)
+param([Parameter(Mandatory = $true)][string]$Ess, [switch]$VerifyUserPath)
+
+if ($VerifyUserPath -and (!$IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted')) {
+    throw 'User PATH verification requires a disposable GitHub-hosted Windows runner.'
+}
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -53,6 +57,73 @@ function Watch-Output {
     try { $reader.ReadToEnd() } finally { $reader.Dispose() }
 }
 
+function Read-UserPathValue($Key) {
+    $name = $Key.GetValueNames() | Where-Object { $_ -ieq 'Path' } | Select-Object -First 1
+    if ($null -eq $name) { return [pscustomobject]@{ Name = $null; Raw = $null; Kind = $null } }
+    $kind = $Key.GetValueKind($name)
+    $raw = $Key.GetValue($name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    if ($kind -notin [Microsoft.Win32.RegistryValueKind]::String, [Microsoft.Win32.RegistryValueKind]::ExpandString -or
+        $raw -isnot [string]) {
+        throw 'Cannot snapshot the original user PATH as exact raw text.'
+    }
+    [pscustomobject]@{ Name = $name; Raw = $raw; Kind = $kind }
+}
+
+function Restore-UserPathValue($Key, $Prior) {
+    if ($null -eq $Prior.Name) {
+        $Key.DeleteValue('Path', $false)
+    } else {
+        $name = $Key.GetValueNames() | Where-Object { $_ -ieq 'Path' } | Select-Object -First 1
+        if ($null -ne $name -and $name -cne $Prior.Name) { $Key.DeleteValue($name, $true) }
+        $Key.SetValue($Prior.Name, $Prior.Raw, $Prior.Kind)
+    }
+    $restored = Read-UserPathValue $Key
+    if ($restored.Name -cne $Prior.Name -or $restored.Raw -cne $Prior.Raw -or $restored.Kind -ne $Prior.Kind) {
+        throw 'Could not restore the exact original user PATH.'
+    }
+}
+
+function Verify-DefaultInstallUserPath([string]$Destination, [string]$Installed) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    if ($null -eq $key) { throw 'Cannot open the user environment registry key.' }
+    try {
+        $prior = Read-UserPathValue $key
+        $processPath = [Environment]::GetEnvironmentVariable('Path', 'Process')
+        $name = if ($null -eq $prior.Name) { 'Path' } else { $prior.Name }
+        $seed = "$($Destination)-other;$work"
+        $expected = "$seed;$Destination"
+        Remove-Item -LiteralPath $Installed
+        try {
+            $key.SetValue($name, $seed, [Microsoft.Win32.RegistryValueKind]::String)
+            for ($attempt = 1; $attempt -le 2; $attempt++) {
+                $installOutput = (& $installScript 6>&1) -join "`n"
+                Expect $installOutput 'Installed ess to' "Default offline install $attempt"
+                if ((Read-UserPathValue $key).Raw -cne $expected -or
+                    [Environment]::GetEnvironmentVariable('Path', 'User') -cne $expected) {
+                    throw "Default offline install $attempt did not preserve prior user PATH entries and append the destination exactly once."
+                }
+                if ([Environment]::GetEnvironmentVariable('Path', 'Process') -cne $processPath) {
+                    throw 'The installer changed process PATH.'
+                }
+                if ((Get-FileHash -LiteralPath $Installed).Hash -ne (Get-FileHash -LiteralPath $binary).Hash) {
+                    throw 'The default installer executable differs from the published executable.'
+                }
+            }
+            Expect (Run-Checked $Installed @('--version')) 'ess 0.' 'Default installed executable'
+        } finally {
+            try { Restore-UserPathValue $key $prior } finally {
+                if ([Environment]::GetEnvironmentVariable('Path', 'Process') -cne $processPath) {
+                    Write-SmokeEnv 'Path' $processPath
+                    if ([Environment]::GetEnvironmentVariable('Path', 'Process') -cne $processPath) {
+                        throw 'Could not restore the original process PATH.'
+                    }
+                }
+            }
+        }
+    } finally { $key.Dispose() }
+    Write-Host 'pass: default offline install persists user PATH once and restores the original value'
+}
+
 function Install-FromLocalArchive {
     $dist = Join-Path $work 'release archive'
     $staged = Join-Path $work 'to-zip'
@@ -79,6 +150,7 @@ function Install-FromLocalArchive {
     }
     if ($IsWindows) { Expect (Run-Checked $installed @('--version')) 'ess 0.' 'Installed executable' }
     Write-Host 'pass: installed exact ZIP bytes from file:// without updating user PATH'
+    if ($VerifyUserPath) { Verify-DefaultInstallUserPath $destination $installed }
 }
 
 New-Item -ItemType Directory -Path $project, $smokeHome | Out-Null
