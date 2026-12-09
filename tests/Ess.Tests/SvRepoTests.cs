@@ -31,7 +31,7 @@ public sealed class SvRepoTests : IDisposable
         CommitInSeed("README.md", "one");
     }
 
-    public void Dispose() => Directory.Delete(workFolder, recursive: true);
+    public void Dispose() => FixtureDirectory.Delete(workFolder);
 
     private void Git(string folder, params string[] arguments)
     {

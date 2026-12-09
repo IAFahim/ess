@@ -6,7 +6,8 @@ internal sealed partial class GenerationOutputJudge
 {
     private readonly string[] failureMarkers = ["Finished with failure", "Failed while trying"];
     private readonly string[] problemStartMarkers = ["Failed while trying", "Exception "];
-    private readonly string[] problemEndMarkers = ["Related error info", "StateSmith Runner - Finished"];
+    private const string EndOfDetails = "Related error info";
+    private const string RunnerFooter = "StateSmith Runner - Finished";
 
     public bool Succeeded(ProcessResult result)
     {
@@ -34,8 +35,8 @@ internal sealed partial class GenerationOutputJudge
 
         var problemLines = lines
             .Skip(firstProblemLine)
-            .TakeWhile(line => !problemEndMarkers.Any(marker => line.StartsWith(marker, StringComparison.Ordinal)))
-            .Where(line => line.Length > 0);
+            .TakeWhile(line => !line.StartsWith(EndOfDetails, StringComparison.Ordinal))
+            .Where(line => line.Length > 0 && !line.StartsWith(RunnerFooter, StringComparison.Ordinal));
 
         return string.Join(Environment.NewLine, problemLines);
     }
