@@ -39,45 +39,55 @@ internal sealed partial class StructConverter
         var withoutInitializer = asStruct.Replace(VarsInitializer, VarsField, StringComparison.Ordinal);
 
         var lineEnding = generatedText.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var withoutConstructor = RemoveEmptyConstructor(withoutInitializer, machineName);
-        if (withoutConstructor is null)
+        var converted = FinishConversion(withoutInitializer, machineName, lineEnding);
+        if (converted is null)
         {
             return Failed($"The constructor of {machineName} has code in it. A struct cannot have one, move that code into Start.");
         }
 
-        return new StructConversion(true, ConvertedNote + lineEnding + withoutConstructor, "");
+        return new StructConversion(true, converted, "");
     }
 
-    private static string? RemoveEmptyConstructor(string text, string machineName)
+    private static string? FinishConversion(string text, string machineName, string lineEnding)
     {
-        var lines = text.Split('\n').ToList();
-        var constructorLine = lines.FindIndex(line => line.Trim() == $"public {machineName}()");
-
-        if (constructorLine < 0)
+        var code = text.AsSpan();
+        var constructor = $"public {machineName}()";
+        var lines = code.Split('\n');
+        Range previous = default;
+        while (lines.MoveNext())
         {
-            return text;
+            var current = lines.Current;
+            if (!code[current].Trim().SequenceEqual(constructor))
+            {
+                previous = current;
+                continue;
+            }
+
+            var first = code[previous].TrimStart().StartsWith("//", StringComparison.Ordinal)
+                ? previous.Start.Value
+                : current.Start.Value;
+            if (!lines.MoveNext() || !code[lines.Current].Trim().SequenceEqual("{")
+                || !lines.MoveNext() || !code[lines.Current].Trim().SequenceEqual("}"))
+            {
+                return null;
+            }
+
+            var hasSuffix = lines.MoveNext();
+            if (hasSuffix && code[lines.Current].Trim().IsEmpty)
+            {
+                hasSuffix = lines.MoveNext();
+            }
+
+            var suffix = hasSuffix ? code[lines.Current.Start.Value..] : default;
+            if (!hasSuffix && first > 0)
+            {
+                first--;
+            }
+
+            return string.Concat(ConvertedNote.AsSpan(), lineEnding.AsSpan(), code[..first], suffix);
         }
 
-        var bodyIsEmpty = constructorLine + 2 < lines.Count
-            && lines[constructorLine + 1].Trim() == "{"
-            && lines[constructorLine + 2].Trim() == "}";
-
-        if (!bodyIsEmpty)
-        {
-            return null;
-        }
-
-        var first = constructorLine;
-        if (first > 0 && lines[first - 1].TrimStart().StartsWith("//", StringComparison.Ordinal))
-        {
-            first--;
-        }
-
-        var count = constructorLine + 3 - first;
-        var blankLineAfter = constructorLine + 3 < lines.Count && lines[constructorLine + 3].Trim().Length == 0;
-        lines.RemoveRange(first, blankLineAfter ? count + 1 : count);
-
-        return string.Join('\n', lines);
+        return string.Concat(ConvertedNote, lineEnding, text);
     }
 
     private static StructConversion Failed(string problem) => new(false, "", problem);
