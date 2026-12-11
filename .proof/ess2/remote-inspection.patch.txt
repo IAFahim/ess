@@ -1,0 +1,23 @@
+diff --git a/src/Ess/GitSaver.cs b/src/Ess/GitSaver.cs
+index 41f64a0..c79fa37 100644
+--- a/src/Ess/GitSaver.cs
++++ b/src/Ess/GitSaver.cs
+@@ -78,7 +78,18 @@ internal sealed class GitSaver(Subprocess subprocess, EssConsole console, RepoNa
+         }
+ 
+         var remotes = await Git(folder, cancel, "remote");
++        if (!remotes.Succeeded)
++        {
++            console.Warn("Could not inspect Git remotes. Your work is saved on this computer.");
++            return SaveOutcome.SavedOnThisComputerOnly;
++        }
++
+         var hasRemote = remotes.Output.Trim().Length > 0;
++        if (hasRemote && !remotes.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Contains("origin", StringComparer.Ordinal))
++        {
++            console.Warn("No origin remote configured. Your work is saved on this computer.");
++            return SaveOutcome.SavedOnThisComputerOnly;
++        }
+ 
+         return hasRemote
+             ? await Push(folder, hasNewWork, cancel)
