@@ -44,11 +44,14 @@ git remote add origin "$remote"
 expect_in "Pushed to GitHub" "$("$ess_binary" g)" "g pushes to the remote"
 expect_in "Nothing new" "$("$ess_binary" g)" "g again has nothing new"
 
-git -C "$remote" log --oneline main | grep -q "ess: save" && echo "pass: remote has the commit"
-pages="$(git -C "$remote" ls-tree -r --name-only gh-pages)"
-expect_in "DoorLampSm.sim.html" "$pages" "g puts the simulator on gh-pages"
-expect_in "index.html" "$pages" "gh-pages has an index"
-case "$pages" in *".plantuml"*|*"DoorLampSm.cs"*) echo "FAIL: gh-pages has more than the simulators"; exit 1 ;; esac
+local_main="$(git rev-parse --verify HEAD)" || { echo "FAIL: missing local HEAD"; exit 1; }
+remote_main="$(git -C "$remote" rev-parse --verify refs/heads/main)" || { echo "FAIL: missing remote main"; exit 1; }
+test "$local_main" = "$remote_main" || { echo "FAIL: remote main does not match local HEAD"; exit 1; }
+echo "pass: remote main matches local HEAD"
+pages="$(git -C "$remote" ls-tree -r --name-only refs/heads/gh-pages)" || { echo "FAIL: cannot read gh-pages"; exit 1; }
+pages="$(printf '%s\n' "$pages" | LC_ALL=C sort)"
+expected_pages="$(printf '%s\n' .nojekyll DoorLampSm.sim.html index.html)"
+test "$pages" = "$expected_pages" || { echo "FAIL: gh-pages has an unexpected file set"; exit 1; }
 echo "pass: gh-pages has only the web page"
 demo_dir="$work_dir/demos"
 mkdir -p "$demo_dir"
