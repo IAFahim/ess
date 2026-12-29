@@ -78,7 +78,19 @@ internal sealed class GitSaver(Subprocess subprocess, EssConsole console, RepoNa
         }
 
         var remotes = await Git(folder, cancel, "remote");
-        var hasRemote = remotes.Output.Trim().Length > 0;
+        if (!remotes.Succeeded)
+        {
+            console.Warn("Could not inspect Git remotes. Your work is saved on this computer.");
+            return SaveOutcome.SavedOnThisComputerOnly;
+        }
+
+        var remoteNames = remotes.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        var hasRemote = remoteNames.Length > 0;
+        if (hasRemote && !remoteNames.Contains("origin", StringComparer.Ordinal))
+        {
+            console.Warn("No origin remote configured. Your work is saved on this computer.");
+            return SaveOutcome.SavedOnThisComputerOnly;
+        }
 
         return hasRemote
             ? await Push(folder, hasNewWork, cancel)
