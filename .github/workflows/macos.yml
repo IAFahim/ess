@@ -6,6 +6,7 @@ on:
       - .github/workflows/macos.yml
       - install.sh
       - scripts/smoke-macos.sh
+      - scripts/smoke-remote-inspection.sh
       - scripts/smoke.sh
       - src/**
       - tests/**

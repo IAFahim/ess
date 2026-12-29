@@ -2,6 +2,8 @@
 set -eu
 
 ess_binary="${1:?usage: scripts/smoke.sh /path/to/ess}"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+sh "$script_dir/smoke-remote-inspection.sh" "$ess_binary"
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 
